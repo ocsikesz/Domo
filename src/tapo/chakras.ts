@@ -15,7 +15,7 @@ export type Chakra = {
 // Colours per the MISA Romania tradition. Orange and yellow sit lower than
 // "textbook" hues: on RGB LEDs they drift towards green.
 export const CHAKRAS: Chakra[] = [
-  { id: 'muladhara', name: 'Muladhara', meaning: 'rădăcină', color: 'roșu cărămiziu', hue: 13, sat: 83, val: 71, bija: 'LAM' },
+  { id: 'muladhara', name: 'Muladhara', meaning: 'rădăcină', color: 'roșu cărămiziu', hue: 4, sat: 83, val: 71, bija: 'LAM' },
   { id: 'svadhisthana', name: 'Svadhisthana', meaning: 'sacru', color: 'portocaliu', hue: 20, sat: 100, bija: 'VAM' },
   { id: 'manipura', name: 'Manipura', meaning: 'plex solar', color: 'galben', hue: 45, sat: 100, bija: 'RAM' },
   { id: 'anahata', name: 'Anahata', meaning: 'inimă', color: 'verde', hue: 120, sat: 100, bija: 'YAM' },
