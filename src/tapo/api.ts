@@ -50,6 +50,8 @@ export class TapoClient {
   private klap: KlapSession | null = null;
   private cookie: string | undefined;
   private expires = 0;
+  /** Location configured on the strip (Tapo app), used for sunrise. */
+  location: { lat: number; lng: number } | null = null;
 
   constructor(public session: TapoSession) {}
 
@@ -115,6 +117,9 @@ export class TapoClient {
   /** Checks credentials + reachability; returns the device nickname. */
   async info(): Promise<{ name: string; model: string; on: boolean; brightness: number }> {
     const r = await this.request('get_device_info');
+    if (typeof r.latitude === 'number' && typeof r.longitude === 'number') {
+      this.location = { lat: r.latitude / 10000, lng: r.longitude / 10000 };
+    }
     let name = r.nickname ?? '';
     try {
       // nickname comes base64-encoded
@@ -139,6 +144,40 @@ export class TapoClient {
       color_temp: Math.round(Math.min(6500, Math.max(2500, kelvin))),
       brightness: Math.round(Math.min(100, Math.max(1, brightness))),
     });
+  }
+
+  /** Schedule rules live on the strip and fire without the phone. */
+  async scheduleRules(): Promise<{ max: number; ids: string[] }> {
+    const r = await this.request('get_schedule_rules', { start_index: 0 });
+    return { max: r.schedule_rule_max_count ?? 24, ids: (r.rule_list ?? []).map((x: any) => x.id) };
+  }
+
+  /** One-off rule at a local date+minute that sets a colour (or white). */
+  async addOnceRule(
+    at: Date,
+    state: { hue: number; saturation: number; color_temp: number; brightness: number },
+  ): Promise<string> {
+    const r = await this.request('add_schedule_rule', {
+      enable: true,
+      s_type: 'normal',
+      s_min: at.getHours() * 60 + at.getMinutes(),
+      e_type: 'normal',
+      e_min: 0,
+      e_action: 'none',
+      week_day: 0,
+      mode: 'once',
+      year: at.getFullYear(),
+      month: at.getMonth() + 1,
+      day: at.getDate(),
+      time_offset: 0,
+      desired_states: { on: true, auto: false, transition_period: 0, ...state },
+    });
+    return r.id;
+  }
+
+  async removeRules(ids: string[]) {
+    if (ids.length === 0) return;
+    await this.request('remove_schedule_rules', { remove_all: false, rule_list: ids.map((id) => ({ id })) });
   }
 
   async setBrightness(brightness: number) {

@@ -16,6 +16,24 @@ import {
   settingOf,
   settingToHex,
 } from '../tapo/chakras';
+import {
+  currentTattwa,
+  GHATIKA_MIN,
+  hhmm,
+  loadTattwaState,
+  saveTattwaState,
+  TattwaState,
+  TATTWAS,
+  upcomingTransitions,
+} from '../tapo/tattwa';
+
+const DEFAULT_LOCATION = { lat: 46.5374, lng: 24.5743 }; // Târgu Mureș
+
+function deviceState(st: Setting, brightness: number) {
+  return st.kind === 'white'
+    ? { hue: 0, saturation: 0, color_temp: st.kelvin, brightness }
+    : { hue: st.hue, saturation: st.sat, color_temp: 0, brightness: effectiveBrightness(st, brightness) };
+}
 import { Theme, useTheme } from '../theme';
 
 const KEEP_AWAKE_TAG = 'chakra-meditation';
@@ -42,6 +60,65 @@ export default function ChakraScreen({
   const [session, setSession] = useState<Session | null>(null);
   const [now, setNow] = useState(Date.now());
   const [diag, setDiag] = useState<string | null>(null);
+  const [tattwa, setTattwa] = useState<TattwaState | null>(null);
+  const [showTattwaColors, setShowTattwaColors] = useState(false);
+
+  useEffect(() => {
+    loadTattwaState().then(async (st) => {
+      if (st && st.until < Date.now()) {
+        // expired: free the slots on the strip
+        try {
+          await client.removeRules(st.ruleIds);
+        } catch {}
+        await saveTattwaState(null);
+        setTattwa(null);
+      } else setTattwa(st);
+    });
+  }, [client]);
+
+  const loc = () => client.location ?? DEFAULT_LOCATION;
+
+  function activateTattwa() {
+    if (!prefs) return;
+    return run(async () => {
+      if (!client.location) await client.info();
+      const { lat, lng } = loc();
+      if (tattwa) {
+        try {
+          await client.removeRules(tattwa.ruleIds);
+        } catch {}
+      }
+      const { max, ids } = await client.scheduleRules();
+      const free = max - ids.length;
+      if (free < 1) throw new Error(`Banda are deja ${ids.length}/${max} programări. Șterge din aplicația Tapo.`);
+
+      const now = new Date();
+      await apply(currentTattwa(now, lat, lng), prefs);
+      const plan = upcomingTransitions(now, lat, lng, free);
+      const added: string[] = [];
+      try {
+        for (const tr of plan) {
+          added.push(await client.addOnceRule(tr.at, deviceState(settingOf(tr.tattwa, prefs), prefs.brightness)));
+        }
+      } catch (e) {
+        try {
+          await client.removeRules(added);
+        } catch {}
+        throw e;
+      }
+      const st = { ruleIds: added, until: plan[plan.length - 1].at.getTime() + GHATIKA_MIN * 60_000 };
+      await saveTattwaState(st);
+      setTattwa(st);
+    });
+  }
+
+  function stopTattwa() {
+    return run(async () => {
+      if (tattwa) await client.removeRules(tattwa.ruleIds);
+      await saveTattwaState(null);
+      setTattwa(null);
+    });
+  }
 
   async function runDiagnostic() {
     setDiag('Citesc banda…');
@@ -112,6 +189,12 @@ export default function ChakraScreen({
     setSession({ order, index: 0, stepEndsAt: Date.now() + prefs.minutes * 60_000 });
     apply(order[0], prefs);
   }
+
+  useEffect(() => {
+    if (session) return;
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [session !== null]);
 
   useEffect(() => {
     if (!session) return;
@@ -204,6 +287,84 @@ export default function ChakraScreen({
           </>
         )}
       </View>
+
+      {/* Tattwa mode */}
+      <View style={[styles.card, { backgroundColor: t.card }]}>
+        {(() => {
+          const { lat, lng } = loc();
+          const cur = currentTattwa(new Date(now), lat, lng);
+          const next = upcomingTransitions(new Date(now), lat, lng, 1)[0];
+          return (
+            <>
+              <View style={styles.row}>
+                <View
+                  style={[
+                    styles.dotLarge,
+                    { backgroundColor: settingToHex(settingOf(cur, prefs)), borderWidth: 1, borderColor: t.muted },
+                  ]}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.cardTitle, { color: t.fg }]}>Mod tattwa · Ghatika</Text>
+                  <Text style={{ color: t.muted }}>
+                    Acum {cur.name}
+                    {next ? ` · ${next.tattwa.name} la ${hhmm(next.at)}` : ''}
+                  </Text>
+                </View>
+              </View>
+              {tattwa ? (
+                <>
+                  <Text style={{ color: t.ok, marginTop: 10 }}>
+                    Activ pe bandă până la {hhmm(new Date(tattwa.until))} · {tattwa.ruleIds.length} schimbări programate.
+                    Telefonul nu mai e necesar.
+                  </Text>
+                  <View style={[styles.controls]}>
+                    <Small t={t} label="Reîncarcă de acum" onPress={activateTattwa} />
+                    <Small t={t} label="Oprește" onPress={stopTattwa} />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={{ color: t.muted, marginTop: 10 }}>
+                    Calculează răsăritul și scrie pe bandă următoarele schimbări (cât încape în memoria ei, ~9 ore).
+                    Banda le execută singură.
+                  </Text>
+                  <Btn t={t} label="Activează pe bandă" onPress={activateTattwa} filled style={{ marginTop: 12 }} />
+                </>
+              )}
+              <Pressable onPress={() => setShowTattwaColors(!showTattwaColors)} style={{ marginTop: 12 }}>
+                <Text style={{ color: t.accent }}>{showTattwaColors ? 'Ascunde culorile tattwa' : 'Culori tattwa'}</Text>
+              </Pressable>
+            </>
+          );
+        })()}
+      </View>
+      {showTattwaColors &&
+        TATTWAS.map((c, i) => (
+          <ChakraRow
+            key={c.id}
+            t={t}
+            c={c}
+            index={i}
+            prefs={prefs}
+            active={active === c.id}
+            editing={editing === c.id}
+            onApply={() => apply(c, prefs)}
+            onToggleEdit={() => setEditing(editing === c.id ? null : c.id)}
+            onChange={(st) => {
+              const custom = { ...prefs.custom };
+              if (st) custom[c.id] = st;
+              else delete custom[c.id];
+              const p = { ...prefs, custom };
+              updatePrefs(p);
+              apply(c, p);
+            }}
+          />
+        ))}
+      {showTattwaColors && tattwa && (
+        <Text style={{ color: t.muted, marginBottom: 10 }}>
+          După ce schimbi culorile, apasă „Reîncarcă de acum” ca să ajungă și în programul benzii.
+        </Text>
+      )}
 
       {/* Brightness + power */}
       <View style={[styles.sectionRow, { marginTop: 8 }]}>

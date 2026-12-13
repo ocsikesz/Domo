@@ -109,9 +109,9 @@ export default function Home({
           ))}
         </View>
         <Text style={[styles.cardTitle, { color: tapoConnected ? t.fg : t.accent, marginTop: 10 }]}>
-          {tapoConnected ? 'Chakre · bandă L920' : 'Conectează banda Tapo'}
+          {tapoConnected ? 'Chakre și tattwa · bandă L920' : 'Conectează banda Tapo'}
         </Text>
-        <Text style={{ color: t.muted }}>Cele 7 culori, meditație ghidată, luminozitate</Text>
+        <Text style={{ color: t.muted }}>Chakre, meditație ghidată, ciclul tattwa de la răsărit</Text>
       </Pressable>
       <View style={{ height: 16 }} />
 
