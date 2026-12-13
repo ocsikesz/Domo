@@ -5,6 +5,8 @@ import { StClient, StDevice } from '../smartthings/api';
 import { TuyaClient, TuyaDevice } from '../tuya/api';
 import { useTheme } from '../theme';
 
+const CHAKRA_DOTS = ['#ff0000', '#ff5500', '#ffbf00', '#00ff00', '#00bfff', '#2b00ff', '#ad1aff'];
+
 const NOT_CONNECTED = [{ name: 'Airfryer Philips', source: 'cont HomeID' }];
 
 type Props = {
@@ -17,6 +19,8 @@ type Props = {
   onLogoutRoborock: () => void;
   onConnectSt: () => void;
   onLogoutSt: () => void;
+  tapoConnected: boolean;
+  onOpenChakra: () => void;
 };
 
 export default function Home({
@@ -29,6 +33,8 @@ export default function Home({
   onLogoutRoborock,
   onConnectSt,
   onLogoutSt,
+  tapoConnected,
+  onOpenChakra,
 }: Props) {
   const t = useTheme();
   const [devices, setDevices] = useState<TuyaDevice[]>([]);
@@ -94,6 +100,20 @@ export default function Home({
     >
       <Text style={[styles.title, { color: t.fg }]}>Domo</Text>
       <Text style={[styles.subtitle, { color: t.muted }]}>Aparatele casei, într-un singur loc</Text>
+
+      <Text style={[styles.section, { color: t.fg, marginBottom: 8 }]}>Lumini (Tapo)</Text>
+      <Pressable onPress={onOpenChakra} style={[styles.card, { backgroundColor: t.card }]}>
+        <View style={styles.row}>
+          {CHAKRA_DOTS.map((c) => (
+            <View key={c} style={[styles.chakraDot, { backgroundColor: c }]} />
+          ))}
+        </View>
+        <Text style={[styles.cardTitle, { color: tapoConnected ? t.fg : t.accent, marginTop: 10 }]}>
+          {tapoConnected ? 'Chakre · bandă L920' : 'Conectează banda Tapo'}
+        </Text>
+        <Text style={{ color: t.muted }}>Cele 7 culori, meditație ghidată, luminozitate</Text>
+      </Pressable>
+      <View style={{ height: 16 }} />
 
       <View style={styles.sectionRow}>
         <Text style={[styles.section, { color: t.fg }]}>Smart Life (Tuya)</Text>
@@ -248,4 +268,5 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 16, fontWeight: '600', marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'center' },
   mono: { fontFamily: 'monospace', fontSize: 12 },
+  chakraDot: { width: 18, height: 18, borderRadius: 9, marginRight: 6 },
 });

@@ -17,6 +17,16 @@
       "package": "com.ocsike.domo",
       "versionCode": 1
     },
-    "scheme": "domo"
+    "scheme": "domo",
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
   }
 }
