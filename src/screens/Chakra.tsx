@@ -1,17 +1,20 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
 import { TapoClient } from '../tapo/api';
 import {
   Chakra,
   CHAKRAS,
   ChakraPrefs,
-  chakraSwatch,
-  hueOf,
+  effectiveBrightness,
+  hexToSetting,
   KELVIN_MAX,
   KELVIN_MIN,
   loadPrefs,
   savePrefs,
+  Setting,
+  settingOf,
+  settingToHex,
 } from '../tapo/chakras';
 import { Theme, useTheme } from '../theme';
 
@@ -69,8 +72,9 @@ export default function ChakraScreen({
   const apply = useCallback(
     (c: Chakra, p: ChakraPrefs) =>
       run(async () => {
-        if (c.kelvin !== undefined) await client.setWhite(hueOf(c, p), p.brightness);
-        else await client.setColor(hueOf(c, p), c.sat, p.brightness);
+        const st = settingOf(c, p);
+        if (st.kind === 'white') await client.setWhite(st.kelvin, p.brightness);
+        else await client.setColor(st.hue, st.sat, effectiveBrightness(st, p.brightness));
         setActive(c.id);
       }),
     [client, run],
@@ -144,7 +148,7 @@ export default function ChakraScreen({
         {current ? (
           <>
             <View style={styles.row}>
-              <View style={[styles.dotLarge, { backgroundColor: chakraSwatch(current, prefs), borderWidth: 1, borderColor: t.muted }]} />
+              <View style={[styles.dotLarge, { backgroundColor: settingToHex(settingOf(current, prefs)), borderWidth: 1, borderColor: t.muted }]} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.cardTitle, { color: t.fg }]}>
                   {session!.index + 1}/7 · {current.name}
@@ -204,80 +208,144 @@ export default function ChakraScreen({
 
       {/* Chakra list */}
       <Text style={[styles.section, { color: t.fg, marginTop: 20, marginBottom: 8 }]}>Culori</Text>
-      {CHAKRAS.map((c, i) => {
-        const hue = hueOf(c, prefs);
-        const white = c.kelvin !== undefined;
-        const sw = chakraSwatch(c, prefs);
-        const isActive = active === c.id;
-        const custom = prefs.hues[c.id] !== undefined;
-        return (
-          <Pressable
-            key={c.id}
-            onPress={() => apply(c, prefs)}
-            onLongPress={() => setEditing(editing === c.id ? null : c.id)}
-            style={[
-              styles.card,
-              { backgroundColor: t.card, borderColor: isActive ? (white ? t.muted : sw) : 'transparent', borderWidth: 2 },
-            ]}
-          >
-            <View style={styles.row}>
-              <View style={[styles.dot, { backgroundColor: sw }, white && { borderWidth: 1, borderColor: t.muted }]} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.cardTitle, { color: t.fg }]}>
-                  {i + 1}. {c.name}
-                </Text>
-                <Text style={{ color: t.muted }}>
-                  {c.meaning} · {c.color} · {white ? `${hue}K` : `hue ${hue}`}
-                  {custom ? ' (ajustat)' : ''}
-                </Text>
-              </View>
-              <Pressable onPress={() => setEditing(editing === c.id ? null : c.id)} hitSlop={10}>
-                <Text style={{ color: t.accent }}>{editing === c.id ? 'Gata' : 'Ajustează'}</Text>
-              </Pressable>
-            </View>
-
-            {editing === c.id && (
-              <View style={[styles.controls]}>
-                {(white ? [-500, -100, 100, 500] : [-10, -1, 1, 10]).map((d) => (
-                  <Small
-                    key={d}
-                    t={t}
-                    label={d > 0 ? `+${d}` : `${d}`}
-                    onPress={() => {
-                      let h: number;
-                      if (white) h = Math.min(KELVIN_MAX, Math.max(KELVIN_MIN, hue + d));
-                      else {
-                        h = (hue + d) % 360;
-                        if (h <= 0) h += 360;
-                      }
-                      const p = { ...prefs, hues: { ...prefs.hues, [c.id]: h } };
-                      updatePrefs(p);
-                      apply(c, p);
-                    }}
-                  />
-                ))}
-                {custom && (
-                  <Small
-                    t={t}
-                    label="Implicit"
-                    onPress={() => {
-                      const { [c.id]: _, ...rest } = prefs.hues;
-                      const p = { ...prefs, hues: rest };
-                      updatePrefs(p);
-                      apply(c, p);
-                    }}
-                  />
-                )}
-              </View>
-            )}
-          </Pressable>
-        );
-      })}
+      <Text style={{ color: t.muted, marginBottom: 10 }}>
+        Tap pe o chakră o aprinde. „Ajustează” îți permite un cod hexa (ex. #B5401F) sau reglaj fin.
+      </Text>
+      {CHAKRAS.map((c, i) => (
+        <ChakraRow
+          key={c.id}
+          t={t}
+          c={c}
+          index={i}
+          prefs={prefs}
+          active={active === c.id}
+          editing={editing === c.id}
+          onApply={() => apply(c, prefs)}
+          onToggleEdit={() => setEditing(editing === c.id ? null : c.id)}
+          onChange={(st) => {
+            const custom = { ...prefs.custom };
+            if (st) custom[c.id] = st;
+            else delete custom[c.id];
+            const p = { ...prefs, custom };
+            updatePrefs(p);
+            apply(c, p);
+          }}
+        />
+      ))}
 
       <Pressable onPress={onLogout} style={styles.link}>
         <Text style={{ color: t.muted }}>Deconectează banda Tapo</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+function ChakraRow({
+  t,
+  c,
+  index,
+  prefs,
+  active,
+  editing,
+  onApply,
+  onToggleEdit,
+  onChange,
+}: {
+  t: Theme;
+  c: Chakra;
+  index: number;
+  prefs: ChakraPrefs;
+  active: boolean;
+  editing: boolean;
+  onApply: () => void;
+  onToggleEdit: () => void;
+  onChange: (s: Setting | null) => void;
+}) {
+  const st = settingOf(c, prefs);
+  const hex = settingToHex(st);
+  const custom = prefs.custom[c.id] !== undefined;
+  const light = st.kind === 'white';
+  const [draft, setDraft] = useState(hex);
+  const [bad, setBad] = useState(false);
+
+  useEffect(() => {
+    setDraft(hex);
+    setBad(false);
+  }, [hex, editing]);
+
+  function nudge(d: number) {
+    if (st.kind === 'white') onChange({ ...st, kelvin: Math.min(KELVIN_MAX, Math.max(KELVIN_MIN, st.kelvin + d)) });
+    else {
+      let h = (st.hue + d) % 360;
+      if (h <= 0) h += 360;
+      onChange({ ...st, hue: h });
+    }
+  }
+
+  function applyHex() {
+    const s = hexToSetting(draft);
+    if (!s) return setBad(true);
+    onChange(s);
+  }
+
+  return (
+    <Pressable
+      onPress={onApply}
+      onLongPress={onToggleEdit}
+      style={[
+        styles.card,
+        { backgroundColor: t.card, borderColor: active ? (light ? t.muted : hex) : 'transparent', borderWidth: 2 },
+      ]}
+    >
+      <View style={styles.row}>
+        <View style={[styles.dot, { backgroundColor: hex }, light && { borderWidth: 1, borderColor: t.muted }]} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.cardTitle, { color: t.fg }]}>
+            {index + 1}. {c.name}
+          </Text>
+          <Text style={{ color: t.muted }}>
+            {c.color} · {hex}
+            {st.kind === 'white' ? ` · ${st.kelvin}K` : ''}
+            {custom ? ' (ajustat)' : ''}
+          </Text>
+        </View>
+        <Pressable onPress={onToggleEdit} hitSlop={10}>
+          <Text style={{ color: t.accent }}>{editing ? 'Gata' : 'Ajustează'}</Text>
+        </Pressable>
+      </View>
+
+      {editing && (
+        <>
+          <View style={[styles.row, { marginTop: 12, gap: 8 }]}>
+            <TextInput
+              value={draft}
+              onChangeText={(v) => {
+                setDraft(v);
+                setBad(false);
+              }}
+              onSubmitEditing={applyHex}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={7}
+              placeholder="#RRGGBB"
+              placeholderTextColor={t.muted}
+              style={[styles.hexInput, { color: t.fg, backgroundColor: t.bg, borderColor: bad ? t.error : t.muted }]}
+            />
+            <View style={[styles.preview, { backgroundColor: hexToSetting(draft) ? settingToHex(hexToSetting(draft)!) : t.bg, borderColor: t.muted }]} />
+            <Pressable onPress={applyHex} style={[styles.small, { borderColor: t.accent }]}>
+              <Text style={{ color: t.accent, fontWeight: '600' }}>Aplică</Text>
+            </Pressable>
+          </View>
+          {bad && <Text style={{ color: t.error, marginTop: 6 }}>Cod invalid. Exemplu: #B5401F</Text>}
+          <View style={styles.controls}>
+            {(st.kind === 'white' ? [-500, -100, 100, 500] : [-10, -1, 1, 10]).map((d) => (
+              <Small key={d} t={t} label={`${d > 0 ? '+' : ''}${d}${st.kind === 'white' ? 'K' : '°'}`} onPress={() => nudge(d)} />
+            ))}
+            {custom && <Small t={t} label="Implicit" onPress={() => onChange(null)} />}
+          </View>
+        </>
+      )}
+    </Pressable>
   );
 }
 
@@ -331,4 +399,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', gap: 4 },
   barStep: { flex: 1, height: 28, borderRadius: 4 },
   link: { marginTop: 24, alignSelf: 'center', padding: 8 },
+  hexInput: { flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 16, fontFamily: 'monospace' },
+  preview: { width: 36, height: 36, borderRadius: 8, borderWidth: 1 },
 });
