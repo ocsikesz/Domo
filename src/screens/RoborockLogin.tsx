@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { loginWithCode, requestCode, RoborockSession } from '../roborock/api';
+import { LoginContext, loginWithCode, requestCode, RoborockSession } from '../roborock/api';
 import { useTheme } from '../theme';
 
 export default function RoborockLogin({
@@ -14,7 +14,7 @@ export default function RoborockLogin({
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [ctx, setCtx] = useState<{ baseUrl: string; deviceId: string } | null>(null);
+  const [ctx, setCtx] = useState<LoginContext | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +36,7 @@ export default function RoborockLogin({
     setBusy(true);
     setError(null);
     try {
-      onDone(await loginWithCode(email.trim(), code.trim(), ctx.baseUrl, ctx.deviceId));
+      onDone(await loginWithCode(email.trim(), code.trim(), ctx));
     } catch (e: any) {
       setError(e?.message ?? 'Eroare la autentificare.');
     } finally {
