@@ -5,7 +5,7 @@ import { StClient, StDevice } from '../smartthings/api';
 import { TuyaClient, TuyaDevice } from '../tuya/api';
 import { useTheme } from '../theme';
 
-const CHAKRA_DOTS = ['#ff0000', '#ff5500', '#ffbf00', '#00ff00', '#00bfff', '#2b00ff', '#ad1aff'];
+const CHAKRA_DOTS = ['#b5401f', '#ff5500', '#ffbf00', '#00ff00', '#0040ff', '#9900ff', '#f4f4f4'];
 
 const NOT_CONNECTED = [{ name: 'Airfryer Philips', source: 'cont HomeID' }];
 
@@ -105,7 +105,7 @@ export default function Home({
       <Pressable onPress={onOpenChakra} style={[styles.card, { backgroundColor: t.card }]}>
         <View style={styles.row}>
           {CHAKRA_DOTS.map((c) => (
-            <View key={c} style={[styles.chakraDot, { backgroundColor: c }]} />
+            <View key={c} style={[styles.chakraDot, { backgroundColor: c, borderWidth: c === '#f4f4f4' ? 1 : 0, borderColor: t.muted }]} />
           ))}
         </View>
         <Text style={[styles.cardTitle, { color: tapoConnected ? t.fg : t.accent, marginTop: 10 }]}>

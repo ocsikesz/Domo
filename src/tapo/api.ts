@@ -124,6 +124,14 @@ export class TapoClient {
     });
   }
 
+  async setWhite(kelvin: number, brightness: number) {
+    await this.request('set_device_info', {
+      device_on: true,
+      color_temp: Math.round(Math.min(6500, Math.max(2500, kelvin))),
+      brightness: Math.round(Math.min(100, Math.max(1, brightness))),
+    });
+  }
+
   async setBrightness(brightness: number) {
     await this.request('set_device_info', {
       device_on: true,

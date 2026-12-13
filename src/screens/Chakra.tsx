@@ -2,7 +2,17 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
 import { TapoClient } from '../tapo/api';
-import { Chakra, CHAKRAS, ChakraPrefs, hueOf, loadPrefs, savePrefs, swatch } from '../tapo/chakras';
+import {
+  Chakra,
+  CHAKRAS,
+  ChakraPrefs,
+  chakraSwatch,
+  hueOf,
+  KELVIN_MAX,
+  KELVIN_MIN,
+  loadPrefs,
+  savePrefs,
+} from '../tapo/chakras';
 import { Theme, useTheme } from '../theme';
 
 const KEEP_AWAKE_TAG = 'chakra-meditation';
@@ -59,7 +69,8 @@ export default function ChakraScreen({
   const apply = useCallback(
     (c: Chakra, p: ChakraPrefs) =>
       run(async () => {
-        await client.setColor(hueOf(c, p), c.sat, p.brightness);
+        if (c.kelvin !== undefined) await client.setWhite(hueOf(c, p), p.brightness);
+        else await client.setColor(hueOf(c, p), c.sat, p.brightness);
         setActive(c.id);
       }),
     [client, run],
@@ -133,7 +144,7 @@ export default function ChakraScreen({
         {current ? (
           <>
             <View style={styles.row}>
-              <View style={[styles.dotLarge, { backgroundColor: swatch(hueOf(current, prefs), current.sat) }]} />
+              <View style={[styles.dotLarge, { backgroundColor: chakraSwatch(current, prefs), borderWidth: 1, borderColor: t.muted }]} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.cardTitle, { color: t.fg }]}>
                   {session!.index + 1}/7 · {current.name}
@@ -195,6 +206,8 @@ export default function ChakraScreen({
       <Text style={[styles.section, { color: t.fg, marginTop: 20, marginBottom: 8 }]}>Culori</Text>
       {CHAKRAS.map((c, i) => {
         const hue = hueOf(c, prefs);
+        const white = c.kelvin !== undefined;
+        const sw = chakraSwatch(c, prefs);
         const isActive = active === c.id;
         const custom = prefs.hues[c.id] !== undefined;
         return (
@@ -204,17 +217,17 @@ export default function ChakraScreen({
             onLongPress={() => setEditing(editing === c.id ? null : c.id)}
             style={[
               styles.card,
-              { backgroundColor: t.card, borderColor: isActive ? swatch(hue, c.sat) : 'transparent', borderWidth: 2 },
+              { backgroundColor: t.card, borderColor: isActive ? (white ? t.muted : sw) : 'transparent', borderWidth: 2 },
             ]}
           >
             <View style={styles.row}>
-              <View style={[styles.dot, { backgroundColor: swatch(hue, c.sat) }]} />
+              <View style={[styles.dot, { backgroundColor: sw }, white && { borderWidth: 1, borderColor: t.muted }]} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.cardTitle, { color: t.fg }]}>
                   {i + 1}. {c.name}
                 </Text>
                 <Text style={{ color: t.muted }}>
-                  {c.meaning} · {c.color} · hue {hue}
+                  {c.meaning} · {c.color} · {white ? `${hue}K` : `hue ${hue}`}
                   {custom ? ' (ajustat)' : ''}
                 </Text>
               </View>
@@ -225,14 +238,18 @@ export default function ChakraScreen({
 
             {editing === c.id && (
               <View style={[styles.controls]}>
-                {[-10, -1, 1, 10].map((d) => (
+                {(white ? [-500, -100, 100, 500] : [-10, -1, 1, 10]).map((d) => (
                   <Small
                     key={d}
                     t={t}
                     label={d > 0 ? `+${d}` : `${d}`}
                     onPress={() => {
-                      let h = (hue + d) % 360;
-                      if (h <= 0) h += 360;
+                      let h: number;
+                      if (white) h = Math.min(KELVIN_MAX, Math.max(KELVIN_MIN, hue + d));
+                      else {
+                        h = (hue + d) % 360;
+                        if (h <= 0) h += 360;
+                      }
                       const p = { ...prefs, hues: { ...prefs.hues, [c.id]: h } };
                       updatePrefs(p);
                       apply(c, p);
