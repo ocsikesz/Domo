@@ -103,6 +103,15 @@ export class TapoClient {
     return r.result;
   }
 
+  /** Raw call for diagnostics: returns the result or the error, never throws. */
+  async raw(method: string, params?: object): Promise<unknown> {
+    try {
+      return await this.request(method, params);
+    } catch (e: any) {
+      return { error: e?.message ?? String(e) };
+    }
+  }
+
   /** Checks credentials + reachability; returns the device nickname. */
   async info(): Promise<{ name: string; model: string; on: boolean; brightness: number }> {
     const r = await this.request('get_device_info');

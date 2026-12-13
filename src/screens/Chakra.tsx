@@ -1,6 +1,6 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
 import { TapoClient } from '../tapo/api';
 import {
   Chakra,
@@ -41,6 +41,25 @@ export default function ChakraScreen({
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [diag, setDiag] = useState<string | null>(null);
+
+  async function runDiagnostic() {
+    setDiag('Citesc banda…');
+    const calls: [string, object?][] = [
+      ['component_nego'],
+      ['get_device_info'],
+      ['get_device_time'],
+      ['get_schedule_rules', { start_index: 0 }],
+      ['get_next_event'],
+      ['get_countdown_rules', { start_index: 0 }],
+      ['get_preset_rules', { start_index: 0 }],
+      ['get_lighting_effect'],
+      ['get_dynamic_light_effect_rules', { start_index: 0 }],
+    ];
+    const out: Record<string, unknown> = {};
+    for (const [m, p] of calls) out[m] = await client.raw(m, p);
+    setDiag(JSON.stringify(out, null, 1));
+  }
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
 
@@ -232,6 +251,23 @@ export default function ChakraScreen({
           }}
         />
       ))}
+
+      <Pressable onPress={runDiagnostic} style={styles.link}>
+        <Text style={{ color: t.accent }}>Diagnostic bandă</Text>
+      </Pressable>
+      {diag && (
+        <View style={[styles.card, { backgroundColor: t.card }]}>
+          <View style={styles.rowBetween}>
+            <Text style={[styles.cardTitle, { color: t.fg }]}>Diagnostic</Text>
+            <Pressable onPress={() => Share.share({ message: diag })}>
+              <Text style={{ color: t.accent }}>Trimite</Text>
+            </Pressable>
+          </View>
+          <Text selectable style={{ color: t.muted, fontFamily: 'monospace', fontSize: 11 }}>
+            {diag}
+          </Text>
+        </View>
+      )}
 
       <Pressable onPress={onLogout} style={styles.link}>
         <Text style={{ color: t.muted }}>Deconectează banda Tapo</Text>
