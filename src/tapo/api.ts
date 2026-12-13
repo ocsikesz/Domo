@@ -62,6 +62,11 @@ export class TapoClient {
     const auth = authHash(this.session.email, this.session.password);
 
     const h1 = await post(`${this.base}/handshake1`, local);
+    if (h1.status === 403) {
+      throw new TapoError(
+        'Banda refuză controlul local (HTTP 403). În aplicația Tapo: Eu → Servicii terțe → activează „Compatibilitate terță parte” (sau oprește-o și pornește-o din nou), apoi încearcă iar.',
+      );
+    }
     if (h1.status !== 200 || h1.data.length < 48) {
       throw new TapoError(`Handshake eșuat (HTTP ${h1.status}). Firmware vechi sau alt aparat la acest IP?`);
     }
